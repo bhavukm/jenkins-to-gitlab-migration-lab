@@ -92,7 +92,7 @@ Developer pushes code to GitLab
 | Deployment approach | Remains a direct deployment to EC2. |
 | Docker and EKS | Future scope, not part of this migration. |
 
-**Important:** Jenkins itself will be installed directly on an Ubuntu EC2 instance. We will not run Jenkins in Docker for this demo. The Python application will also run directly on its EC2 host, not inside a container.
+**Important:** Jenkins itself will be installed directly on an Ubuntu EC2 instance. The Python application will also run directly on its EC2 host, not inside a container.
 
 ---
 
