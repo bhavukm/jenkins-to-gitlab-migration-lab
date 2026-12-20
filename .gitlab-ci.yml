@@ -1,0 +1,82 @@
+# GitLab equivalent of the Jenkinsfile in this repository.
+# GitLab Runner uses the Docker executor and a disposable Python job image.
+
+default:
+  image: python:3.12-slim
+
+stages:
+  - validate
+  - test
+  - package
+  - deploy
+  - verify
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+cache:
+  key: "python-pip-$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/pip/
+
+validate_python:
+  stage: validate
+  script:
+    - python --version
+    - python -m compileall -q app.py tests
+
+test_python:
+  stage: test
+  script:
+    - python -m venv .venv
+    - . .venv/bin/activate && python -m pip install --upgrade pip
+    - . .venv/bin/activate && pip install -r requirements.txt
+    - . .venv/bin/activate && python -m unittest discover -s tests -v
+
+package_app:
+  stage: package
+  script:
+    - mkdir -p dist
+    - tar --exclude=.git --exclude=.venv --exclude=dist -czf dist/python-demo.tar.gz app.py requirements.txt
+    - sha256sum dist/python-demo.tar.gz | awk '{print $1}' > dist/python-demo.tar.gz.sha256
+  artifacts:
+    name: "python-demo-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/python-demo.tar.gz
+      - dist/python-demo.tar.gz.sha256
+    expire_in: 1 week
+
+deploy_to_ec2:
+  stage: deploy
+  resource_group: staging
+  interruptible: false
+  script:
+    - apt-get update -y
+    - apt-get install -y --no-install-recommends bash openssh-client
+    - export EC2_USER="ci-deploy"
+    - export RELEASE_ID="$CI_COMMIT_SHORT_SHA"
+    - export ARCHIVE_PATH="dist/python-demo.tar.gz"
+    - ./scripts/deploy-via-ssh.sh
+  dependencies:
+    - package_app
+  environment:
+    name: staging
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: false
+    - when: never
+
+enable_smoke_test:
+  stage: verify
+  interruptible: false
+  dependencies: []
+  script:
+    - apt-get update -y
+    - apt-get install -y --no-install-recommends bash openssh-client
+    - export EC2_USER="ci-deploy"
+    - ./scripts/smoke-test-via-ssh.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never

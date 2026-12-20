@@ -1,0 +1,17 @@
+# Disposable local demo image only. Do not use the Jenkins controller as a
+# production build agent; use dedicated Jenkins agents in real deployments.
+FROM jenkins/jenkins:lts-jdk21
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       python3 python3-venv python3-pip git openssh-client curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN jenkins-plugin-cli --plugins \
+    workflow-aggregator \
+    git \
+    credentials-binding \
+    ssh-credentials
+
+USER jenkins
